@@ -130,8 +130,8 @@
 <div class="wrap">
 
   <p class="sub">
-    Obras licitadas en Tucumán, Salta, Santiago del Estero, Catamarca y Jujuy, más las de
-    Vialidad Nacional en la región. Se actualiza solo, de lunes a viernes.
+    Obras viales, hidráulicas, de saneamiento y obra civil licitadas en Tucumán, Salta,
+    Catamarca y Jujuy, más las nacionales en la región. Se actualiza solo, de lunes a viernes.
   </p>
 
   <div class="tiles" id="tiles"></div>
@@ -185,6 +185,13 @@
 // Para volver atrás: restaurar la URL anterior, que sigue desplegada:
 // https://script.google.com/macros/s/AKfycbywxmntSoySlvqSpEIye9b4S1CXamxsQeq0BCCGQqyqJxS6J92FwTAsPzFZVJAkolYg/exec
 var API = "https://ingeco-plataforma.vercel.app/api/licitaciones";
+
+// Rubros de obra que se siguen (la rutina carga solo estos). Lo que llegue con otro
+// texto se reubica por palabras clave para que el filtro no se desordene.
+var RUBROS = ["Vial y pavimentación", "Señalización vial", "Hidráulica",
+              "Saneamiento (agua y cloacas)", "Obra civil"];
+// Provincias que ya no se siguen: no se muestran aunque haya filas viejas.
+var PROV_FUERA = /santiago/i;
 
 /* ------------------------------------------------------------------ estado */
 var ROWS = [], VIEW = [], SORT = { k: "fecha_apertura", dir: 1 };
@@ -278,6 +285,8 @@ function mapear(filas){
     // descarta la fila de inicializacion y las vacias
     if (txt(o.fuente).toLowerCase() === "inicializacion") return;
     if (!txt(o.objeto) && !txt(o.organismo)) return;
+    if (PROV_FUERA.test(txt(o.provincia_obra))) return;
+    o.rubro = rubroCanon(o.rubro, o.objeto);
     o._fa   = parseFecha(o.fecha_apertura);
     o._dias = dias(o._fa);
     o._pres = numero(o.presupuesto_oficial);
@@ -285,6 +294,20 @@ function mapear(filas){
     out.push(o);
   });
   return out;
+}
+
+function sinAcento(s){ return txt(s).toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, ""); }
+function rubroCanon(rubro, objeto){
+  var r = txt(rubro);
+  if (RUBROS.indexOf(r) >= 0 || /^arquitectura/i.test(r)) return r;
+  var t = sinAcento(r + " " + objeto);
+  if (/^(provision|adquisicion|alquiler|otro \()/.test(sinAcento(r))) return r;
+  if (/senaliz|demarcac/.test(t)) return RUBROS[1];
+  if (/cloac|agua potable|acueduct|perforac|potabiliz|planta de tratamiento|colector|saneamiento/.test(t)) return RUBROS[3];
+  if (/vial y paviment/.test(sinAcento(r))) return RUBROS[0];
+  if (/defensa|encauz|\bcanal|\brio\b|\bdique|pluvial|drenaj|hidric|riego|espigon/.test(t)) return RUBROS[2];
+  if (/paviment|\bruta\b|calzada|bacheo|enripiad|cordon cuneta|fresado|puente|alcantarill|camino/.test(t)) return RUBROS[0];
+  return RUBROS[4];
 }
 
 /* ------------------------------------------------------------------- filtros */
@@ -423,7 +446,12 @@ function tiles(){
 /* ---------------------------------------------------------------------- init */
 function init(){
   opciones("f-prov",  unicos("provincia_obra"));
-  opciones("f-rubro", unicos("rubro"));
+  // solo los rubros de obra, en orden fijo (las filas viejas de compras o arquitectura
+  // quedaron descartadas y no tienen filtro propio)
+  RUBROS.forEach(function(v){
+      var o = document.createElement("option"); o.value = v; o.textContent = v;
+      document.getElementById("f-rubro").appendChild(o);
+    });
   ["alta","media","baja"].forEach(function(v){
     var o = document.createElement("option"); o.value = v; o.textContent = v;
     document.getElementById("f-rel").appendChild(o);
@@ -462,7 +490,7 @@ function init(){
     "Fuente: boletines oficiales de la Nación y de las provincias del NOA. " +
     "El seguimiento lo actualiza una tarea automática de lunes a viernes; la columna " +
     "<code>estado_seguimiento</code> se edita a mano en la planilla. " +
-    "Solo ejecución de obra: no se cargan compras de bienes ni alquileres de equipos. Los llamados con presupuesto menor a $ 20 M tampoco; los que no publican monto se muestran igual (\"sin publicar\").";
+    "Solo ejecución de obra vial, hidráulica, de saneamiento u obra civil: no se cargan arquitectura (escuelas, edificios, refacciones), compras de bienes ni alquileres de equipos. Los llamados con presupuesto menor a $ 20 M tampoco; los que no publican monto se muestran igual (\"sin publicar\").";
 
   document.getElementById("f-plazo").value = "abiertas";
   document.getElementById("f-monto").value = "20000000";
